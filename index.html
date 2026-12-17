@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sudoku por coloração de grafos</title>
+<meta name="claude:search" content="Aplicativo de Sudoku que gera um tabuleiro com o número de pistas escolhido (17 a 81) e o resolve como um problema de coloração de grafos com DSATUR e backtracking. Mostra tempo, tentativas e validação, destaca pistas e números encontrados, e permite ver os vizinhos de cada vértice. Inclui relatório curto. Também conhecido como Sudoku graph coloring solver.">
+<style>
+:root{--bg:#f5f3ee;--fg:#1d2330;--mut:#667085;--card:#fff;--line:#c9cdd6;--thick:#1d2330;--giv:#e6e9f0;--sol:#0b6e63;--sel:#ffe49a;--nei:#cfe7ff;--acc:#1f4fd8;--accfg:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14171f;--fg:#e8ebf2;--mut:#9aa3b5;--card:#1c212c;--line:#3a4152;--thick:#aab3c7;--giv:#2a3142;--sol:#4fd1bf;--sel:#6b5a1c;--nei:#1f3a5c;--acc:#6f93ff;--accfg:#10131a}}
+:root[data-theme="dark"]{--bg:#14171f;--fg:#e8ebf2;--mut:#9aa3b5;--card:#1c212c;--line:#3a4152;--thick:#aab3c7;--giv:#2a3142;--sol:#4fd1bf;--sel:#6b5a1c;--nei:#1f3a5c;--acc:#6f93ff;--accfg:#10131a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif}
+main{max-width:920px;margin:0 auto;padding:16px}
+h1{font:700 1.5rem/1.2 Georgia,serif;margin:8px 0 4px}
+p.sub{margin:0 0 12px;color:var(--mut)}
+nav{display:flex;gap:8px;margin-bottom:12px}
+nav button{flex:0 0 auto}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:9px 14px;border-radius:8px;cursor:pointer}
+button.p{background:var(--acc);color:var(--accfg);border-color:var(--acc);font-weight:700}
+button[aria-pressed="true"]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+#board{display:grid;grid-template-columns:repeat(9,1fr);width:min(92vw,450px);aspect-ratio:1;border:3px solid var(--thick);background:var(--card)}
+.c{display:flex;align-items:center;justify-content:center;font-size:clamp(16px,5.2vw,26px);border:1px solid var(--line);cursor:pointer;user-select:none}
+.c:nth-child(3n){border-right:3px solid var(--thick)}.c:nth-child(9n){border-right:1px solid var(--line)}
+.c:nth-child(n+19):nth-child(-n+27),.c:nth-child(n+46):nth-child(-n+54){border-bottom:3px solid var(--thick)}
+.c.g{background:var(--giv);font-weight:800}
+.c.s{color:var(--sol);font-weight:600}
+.c.n{background:var(--nei)}
+.c.x{background:var(--sel)}
+.pal .c.g,.pal .c.s{color:#111}
+.panel{flex:1 1 260px;min-width:250px;display:grid;gap:12px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+label{display:block;font-weight:700;margin-bottom:4px}
+input[type=range]{width:100%}
+select{font:inherit;width:100%;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}dt{color:var(--mut)}dd{margin:0;font-weight:700;text-align:right}
+.ok{color:var(--sol)}.bad{color:#d92d20}
+#info{min-height:3em;color:var(--mut);font-size:.92rem}
+.leg span{display:inline-block;padding:2px 8px;border-radius:6px;margin-right:6px;font-size:.88rem}
+article{max-width:68ch}article h2{font:700 1.15rem Georgia,serif;margin:18px 0 4px}
+.tbl{overflow-x:auto}
+.c.u{color:var(--acc);font-weight:700}.c.e{color:#b42318}.pal .c.u{color:#111}.pad{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;width:min(92vw,450px);margin-top:10px}.pad button{padding:10px 0}canvas{max-width:100%;height:auto}
+</style>
+</head>
+<body>
+<main>
+<h1>Sudoku por coloração de grafos</h1>
+<p class="sub">Cada célula é um vértice, cada número é uma cor.</p>
+<nav>
+<button id="t1" aria-pressed="true">Jogo</button>
+<button id="t3" aria-pressed="false">Grafo</button>
+<button id="t2" aria-pressed="false">Relatório</button>
+</nav>
+
+<section id="v1">
+<div class="wrap">
+<div><div id="board" aria-label="Tabuleiro de Sudoku"></div><div class="pad" id="pad"></div><div id="msg" aria-live="polite" style="margin-top:8px;font-weight:700;min-height:1.5em"></div></div>
+<div class="panel">
+<div class="box">
+<label for="k">Pistas iniciais: <span id="kv">30</span></label>
+<input id="k" type="range" min="17" max="81" value="30">
+<div class="row" style="margin-top:10px">
+<button class="p" id="gen">Gerar tabuleiro</button>
+<button class="p" id="sol">Resolver</button>
+</div>
+</div>
+<div class="box">
+<label for="alg">Algoritmo de coloração</label>
+<select id="alg">
+<option value="dsatur">DSATUR + backtracking</option>
+<option value="seq">Sequencial + backtracking</option>
+</select>
+<div class="row" style="margin-top:10px">
+<button id="pal" aria-pressed="false">Ver como cores</button>
+<button id="rst">Limpar solução</button>
+<button id="uni">Verificar unicidade</button>
+<button id="ani">Animar</button>
+<input id="spd" type="range" min="1" max="100" value="40" aria-label="Velocidade da animação" style="flex:1 1 100px">
+</div>
+</div>
+<div class="box">
+<dl>
+<dt>Pistas</dt><dd id="sP">-</dd>
+<dt>Algoritmo</dt><dd id="sA">-</dd>
+<dt>Tentativas</dt><dd id="sT">-</dd>
+<dt>Tempo</dt><dd id="sM">-</dd>
+<dt>Validação</dt><dd id="sV">-</dd>
+<dt>Unicidade</dt><dd id="sU">-</dd>
+</dl>
+</div>
+<div class="box leg">
+<span style="background:var(--giv);font-weight:800">5 pista</span><span style="color:var(--sol);font-weight:700">5 encontrado</span>
+<div id="info">Toque em uma célula para ver seus 20 vizinhos (arestas do vértice).</div>
+</div>
+</div>
+</div>
+</section>
+
+<section id="v3" hidden><div class="box"><canvas id="cv" width="560" height="560" aria-label="Grafo do Sudoku"></canvas><p class="sub">Os 81 vértices ficam em círculo e as 810 arestas ligam células da mesma linha, coluna ou bloco. Toque em um vértice para destacar suas arestas. Vértices com borda laranja são pistas.</p></div></section>
+<section id="v2" hidden>
+<article>
+<h2>1. Sudoku como grafo</h2>
+<p>O tabuleiro é um grafo G = (V, E) com 81 vértices, um por célula. Dois vértices são adjacentes quando as células estão na mesma linha, na mesma coluna ou no mesmo bloco 3×3. Cada vértice tem grau 20 (8 da linha, 8 da coluna e 4 do bloco fora da linha e da coluna), então |E| = 81·20/2 = 810 arestas. Os números de 1 a 9 são as nove cores, e as pistas são vértices já coloridos. Resolver o Sudoku é achar uma coloração própria com 9 cores que mantenha as cores das pistas.</p>
+<h2>2. Geração do tabuleiro</h2>
+<p>O programa colore o grafo vazio com DSATUR e ordem aleatória de cores, o que produz uma solução completa válida. Depois sorteia as posições das pistas entre as 81 células, no número escolhido (17 a 81), e esconde o restante com zeros. Como as pistas vêm de uma solução real, o tabuleiro sempre tem pelo menos uma solução. A unicidade não é garantida: com poucas pistas pode haver várias soluções, e o algoritmo devolve a primeira que encontra. O botão Verificar unicidade roda o DSATUR contando soluções e para ao achar a segunda, informando se a solução é única, se há várias ou se o limite de tentativas foi atingido.</p>
+<h2>3. Algoritmo de coloração</h2>
+<p>O algoritmo principal é o DSATUR com backtracking. A cada passo escolhe o vértice não colorido com menor número de cores disponíveis (maior grau de saturação), desempatando pelo maior número de vizinhos ainda sem cor. Testa as cores livres desse vértice e volta atrás se algum vértice ficar sem cor possível. Para comparação, há a versão sequencial, que segue a ordem das células sem heurística. Em tabuleiros com poucas pistas ela costuma fazer muito mais tentativas, e há um limite de 3 milhões de tentativas para a página não travar.</p>
+<h2>4. Validação</h2>
+<p>Após resolver, o programa confere duas condições: nenhuma das 810 arestas liga vértices de mesma cor (isso cobre linhas, colunas e blocos) e todas as pistas continuam com a cor original. O resultado aparece no campo Validação. O tempo é medido com performance.now() e a contagem de tentativas considera cada cor testada em um vértice.</p>
+<h2>5. Visualização</h2>
+<p>Pistas e números encontrados têm estilos diferentes. O botão Ver como cores pinta cada célula com a cor do seu número. Ao tocar em uma célula, seus 20 vizinhos são destacados. A aba Grafo desenha os 81 vértices e as 810 arestas, coloridos conforme o tabuleiro. O botão Animar repete o passo a passo do algoritmo, incluindo os retrocessos, com velocidade ajustável.</p><h2>5.1 Jogo manual</h2><p>O usuário pode escolher uma célula e digitar um número pelo teclado ou pelos botões abaixo do tabuleiro. Células que repetem o número de algum vizinho ficam em vermelho, e o app avisa quando o tabuleiro é completado corretamente.</p>
+<h2>6. Código-fonte</h2>
+<p>Todo o código está neste único arquivo HTML, em JavaScript puro. Os trechos principais são buildAdj (grafo), solve (DSATUR e sequencial), gerar (tabuleiro) e validar.</p>
+</article>
+</section>
+</main>
+<script>
+(function(){
+var adj=[],i,j;
+for(i=0;i<81;i++){var r=(i/9)|0,c=i%9,s={};
+for(j=0;j<81;j++){var r2=(j/9)|0,c2=j%9;
+if(j!==i&&(r===r2||c===c2||((r/3)|0)===((r2/3)|0)&&((c/3)|0)===((c2/3)|0)))s[j]=1}
+adj.push(Object.keys(s).map(Number))}
+var PAL=["","#ff8a80","#ffb74d","#fff176","#aed581","#4db6ac","#4fc3f7","#7986cb","#ba68c8","#f48fb1"];
+var LIMIT=3000000;
+function pc(x){var n=0;while(x){x&=x-1;n++}return n}
+function solve(g,mode,rnd,tr,cnt){
+var col=g.slice(),tries=0,abort=false,nsol=0;
+function forb(i){var m=0,a=adj[i];for(var k=0;k<20;k++)m|=1<<col[a[k]];return m>>1}
+function rec(){
+var b=-1,bav=10,bu=-1,bm=0;
+for(var v=0;v<81;v++){if(col[v])continue;
+var m=forb(v),av=9-pc(m&511);
+if(mode==="seq"){b=v;bm=m;bav=av;break}
+var u=0;if(av<=bav){for(var k=0;k<20;k++)if(!col[adj[v][k]])u++}
+if(av<bav||(av===bav&&u>bu)){b=v;bav=av;bu=u;bm=m}}
+if(b<0){if(cnt){nsol++;return nsol>=2}return true}
+if(bav===0)return false;
+var order=[1,2,3,4,5,6,7,8,9];
+if(rnd)order.sort(function(){return Math.random()-.5});
+for(var q=0;q<9;q++){var d=order[q];if(bm&(1<<(d-1)))continue;
+tries++;if(tries>LIMIT){abort=true;return false}
+col[b]=d;if(tr&&tr.length<60000)tr.push([b,d]);if(rec())return true;if(abort)return false;col[b]=0;if(tr&&tr.length<60000)tr.push([b,0])}
+return false}
+var ok=rec();return{ok:ok,col:col,tries:tries,abort:abort,nsol:nsol}}
+function validar(sol,giv){
+for(var v=0;v<81;v++){if(!sol[v])return false;if(giv[v]&&sol[v]!==giv[v])return false;
+for(var k=0;k<20;k++)if(sol[adj[v][k]]===sol[v])return false}
+return true}
+var board=document.getElementById("board"),cells=[],givens=Array(81).fill(0),cur=Array(81).fill(0),usr=Array(81).fill(0),sel=-1,pal=false,timer=null;
+for(i=0;i<81;i++){var d=document.createElement("div");d.className="c";d.dataset.i=i;board.appendChild(d);cells.push(d)}
+function $(id){return document.getElementById(id)}
+function draw(){
+board.classList.toggle("pal",pal);
+for(var v=0;v<81;v++){var e=cells[v],val=cur[v],cl="c";
+if(givens[v])cl+=" g";else if(val)cl+=usr[v]?" u":" s";var bad=val&&adj[v].some(function(n){return cur[n]===val});if(bad)cl+=" e";
+if(sel>=0){if(v===sel)cl+=" x";else if(adj[sel].indexOf(v)>=0)cl+=" n"}
+e.className=cl;e.textContent=val||"";
+e.style.background=bad?"#ffd3d0":(pal&&val)?PAL[val]:"";
+if(pal&&val&&(cl.indexOf("x")>=0||cl.indexOf(" n")>=0))e.style.boxShadow="inset 0 0 0 3px "+(cl.indexOf("x")>=0?"#d97706":"#1f4fd8");else e.style.boxShadow=""}
+if(!$("v3").hidden)graph();
+}
+function info(){
+if(sel<0){$("info").textContent="Toque em uma célula para ver seus 20 vizinhos (arestas do vértice).";return}
+var r=(sel/9|0)+1,c=sel%9+1,m=0;adj[sel].forEach(function(n){if(cur[n])m|=1<<(cur[n]-1)});
+var free=[];for(var d=1;d<=9;d++)if(!(m&(1<<(d-1))))free.push(d);
+$("info").textContent="Vértice linha "+r+", coluna "+c+": 20 vizinhos. Cores livres agora: "+(free.join(", ")||"nenhuma")+"."}
+function gerar(){
+var k=+$("k").value,g=solve(Array(81).fill(0),"dsatur",true).col;
+var idx=[];for(var v=0;v<81;v++)idx.push(v);
+idx.sort(function(){return Math.random()-.5});
+givens=Array(81).fill(0);for(var q=0;q<k;q++)givens[idx[q]]=g[idx[q]];
+cur=givens.slice();usr.fill(0);sel=-1;stop();msg("");$("sU").textContent="-";
+$("sP").textContent=k;$("sA").textContent="-";$("sT").textContent="-";$("sM").textContent="-";$("sV").textContent="-";$("sV").className="";
+draw();info()}
+function resolver(){
+var mode=$("alg").value;
+var t0=performance.now(),res=solve(givens,mode,false),t1=performance.now();
+$("sA").textContent=mode==="dsatur"?"DSATUR":"Sequencial";
+$("sT").textContent=res.tries.toLocaleString("pt-BR")+(res.abort?" (limite)":"");
+$("sM").textContent=(t1-t0).toFixed(2)+" ms";
+if(res.ok){cur=res.col;usr.fill(0);var v=validar(cur,givens);$("sV").textContent=v?"Válido":"Inválido";$("sV").className=v?"ok":"bad"}
+else{$("sV").textContent=res.abort?"Limite atingido":"Sem solução";$("sV").className="bad"}
+draw();info()}
+$("gen").onclick=gerar;$("sol").onclick=resolver;
+$("rst").onclick=function(){cur=givens.slice();usr.fill(0);stop();msg("");["sT","sM","sV","sA"].forEach(function(x){$(x).textContent="-"});$("sV").className="";draw();info()};
+$("k").oninput=function(){$("kv").textContent=this.value};
+$("pal").onclick=function(){pal=!pal;this.setAttribute("aria-pressed",pal);draw()};
+board.onclick=function(e){var t=e.target.closest(".c");if(!t)return;var n=+t.dataset.i;sel=(sel===n)?-1:n;draw();info()};
+function tab(n){$("v1").hidden=n!==1;$("v2").hidden=n!==2;$("v3").hidden=n!==3;$("t1").setAttribute("aria-pressed",n===1);$("t2").setAttribute("aria-pressed",n===2);$("t3").setAttribute("aria-pressed",n===3);if(n===3)graph()}
+$("t1").onclick=function(){tab(1)};$("t2").onclick=function(){tab(2)};$("t3").onclick=function(){tab(3)};
+function msg(t){$("msg").textContent=t}
+function stop(){if(timer){clearInterval(timer);timer=null}}
+function put(d){
+if(sel<0||givens[sel]){msg(sel<0?"Toque em uma célula para escolher onde colocar o número.":"Essa célula é uma pista e não pode mudar.");return}
+stop();cur[sel]=d;usr[sel]=d?1:0;draw();info();
+if(cur.every(Boolean)){msg(validar(cur,givens)?"Parabéns, você resolveu o Sudoku!":"Tabuleiro completo, mas ainda há conflitos em vermelho.")}else msg("")}
+var pad=$("pad");
+for(i=1;i<=10;i++){var pb=document.createElement("button");pb.textContent=i<10?i:"Apagar";pb.onclick=(function(d){return function(){put(d)}})(i<10?i:0);pad.appendChild(pb)}
+document.onkeydown=function(e){if(e.target.tagName==="SELECT")return;if(e.key>="1"&&e.key<="9")put(+e.key);else if(e.key==="Backspace"||e.key==="Delete"||e.key==="0")put(0)};
+$("ani").onclick=function(){stop();msg("");cur=givens.slice();usr.fill(0);var tr=[],mode=$("alg").value;solve(givens,mode,false,tr);var p=0,n=tr.length;
+timer=setInterval(function(){var s=+$("spd").value,k=Math.max(1,Math.round(s*s/100));
+for(var q=0;q<k&&p<n;q++,p++)cur[tr[p][0]]=tr[p][1];
+if(p>=n){stop();var r=solve(givens,mode,false);if(r.ok)cur=r.col}
+draw()},40)};
+$("uni").onclick=function(){var r=solve(givens,"dsatur",false,null,true);$("sU").textContent=r.nsol>=2?"Várias soluções":r.abort?"Indeterminado (limite)":r.nsol===1?"Única":"Sem solução"};
+var cv=$("cv"),cx=cv.getContext("2d"),pos=[];
+for(i=0;i<81;i++){var an=2*Math.PI*i/81-Math.PI/2;pos.push([280+240*Math.cos(an),280+240*Math.sin(an)])}
+function graph(){
+cx.clearRect(0,0,560,560);cx.lineWidth=1;
+for(var v=0;v<81;v++)for(var k=0;k<20;k++){var w=adj[v][k];if(w<v)continue;var h=sel>=0&&(v===sel||w===sel);
+cx.strokeStyle=h?"rgba(31,79,216,.85)":(sel>=0?"rgba(128,128,128,.04)":"rgba(128,128,128,.12)");
+cx.beginPath();cx.moveTo(pos[v][0],pos[v][1]);cx.lineTo(pos[w][0],pos[w][1]);cx.stroke()}
+cx.textAlign="center";cx.textBaseline="middle";cx.font="11px sans-serif";
+for(v=0;v<81;v++){cx.beginPath();cx.arc(pos[v][0],pos[v][1],v===sel?12:9,0,7);
+cx.fillStyle=cur[v]?PAL[cur[v]]:"#999";cx.fill();
+cx.lineWidth=givens[v]?3:1;cx.strokeStyle=givens[v]?"#d97706":"rgba(0,0,0,.35)";cx.stroke();
+cx.fillStyle="#111";cx.fillText(cur[v]||"",pos[v][0],pos[v][1])}}
+cv.onclick=function(e){var r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*560/r.width,y=(e.clientY-r.top)*560/r.height,best=-1,bd=400;
+pos.forEach(function(p,v){var d=(p[0]-x)*(p[0]-x)+(p[1]-y)*(p[1]-y);if(d<bd){bd=d;best=v}});
+sel=best<0?-1:(best===sel?-1:best);draw();info()};
+gerar();
+})();
+</script>
+</body>
+</html>
